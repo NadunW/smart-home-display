@@ -18,7 +18,7 @@ class Display {
   // state: the fake backend's starting data (see fixtures.seed). storage: localStorage
   // entries for this device, e.g. { 'fhd.tab': 'bus' }. Both are set once, before the
   // first load; a reload keeps whatever the page changed.
-  async open({ state = seed(), storage = {}, time = NOW, weatherData = weather(), warnings = [] } = {}) {
+  async open({ state = seed(), storage = {}, time = NOW, weatherData = weather(), warnings = [], path: at = '/' } = {}) {
     const { page } = this;
     await page.clock.install({ time });
     await page.addInitScript(({ state, storage }) => {
@@ -50,8 +50,8 @@ class Display {
     await page.route('https://geocoding-api.open-meteo.com/**', r =>
       r.fulfill({ json: { results: [{ name: 'Mölndal', latitude: 57.65, longitude: 12.01, admin1: 'Västra Götaland', country: 'Sverige' }] } }));
 
-    await page.goto(ORIGIN + '/');
-    await this.settled();
+    await page.goto(ORIGIN + at);
+    if (at === '/') await this.settled();  // other pages (door.html) don't use the fake backend
     return this;
   }
 

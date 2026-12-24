@@ -37,6 +37,12 @@ for (const file of jsFiles) {
 }
 console.log(`Checked ${jsFiles.length} .js file(s): ${jsFiles.join(", ")}`);
 
+// The door display is one file of its own: its inline script must parse too.
+for (const [, code] of readFileSync("web/door.html", "utf8").matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+  try { new vm.Script(code, { filename: "web/door.html" }); }
+  catch (e) { errors.push({ file: "web/door.html", line: 1, msg: `JavaScript syntax error: ${e.message}` }); }
+}
+
 // Local files the page loads: they must exist, and styles/scripts must carry ?v=dev, which
 // the Pages deploy turns into the build's id so displays don't keep an old cached copy.
 for (const m of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)) {

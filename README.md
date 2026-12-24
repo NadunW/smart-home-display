@@ -97,6 +97,13 @@ The workflow deploys both server functions: `vasttrafik` (with *Verify JWT* on) 
 - **iPad**: Safari → Share → *Add to Home Screen*, then Guided Access to lock it to the app. Set Auto-Lock to Never.
 - The app also asks the browser to keep the screen awake after the first tap.
 
+### 5b. Door display (optional)
+A phone mounted upright by the front door, showing the weather now, the next 6 hours and what to take with you.
+- **Android**: install the wall app (see *Android wall app*) and choose *Door weather* on the first start.
+- **iPhone, or without the app**: open the display's address followed by `door.html`, add it to the home screen, and tap once so the screen stays awake.
+- Pick your town. No account needed; tap the town's name to change it. Keep the charger in.
+- It refreshes every 10 minutes, turns dark after sunset, and dims from 22:00 to 06:00 (a tap brightens it for a minute).
+
 ### 6. Google Calendar (optional, about 15 minutes)
 1. Go to **console.cloud.google.com**, create a project (e.g. *Family display*) and, under **APIs & Services → Library**, enable the **Google Calendar API**.
 2. **APIs & Services → OAuth consent screen** (Google Auth Platform): choose **External**, fill in the app name and your email. Under **Data access** add the scopes `…/auth/calendar.readonly` and `…/auth/calendar.events`.
@@ -114,12 +121,13 @@ The workflow deploys both server functions: `vasttrafik` (with *Verify JWT* on) 
 **Install on the tablet**
 1. On the tablet, open `https://github.com/NadunW/smart-home-display/releases/latest/download/family-display.apk`.
 2. Allow installing from your browser when Android asks (Settings → Apps → Special access → Install unknown apps).
-3. Open **Family Display**, sign in, and pick your screen rules in **Settings → Display → Wall screen**.
-4. Optional, for a true kiosk: press Home, choose **Family Display** and *Always*. It then starts by itself after a reboot.
+3. Open **Family Display** and choose what this screen shows: *Family display* or *Door weather* (asked once per device).
+4. For the family display: sign in, and pick your screen rules in **Settings → Display → Wall screen**.
+5. Optional, for a true kiosk: press Home, choose **Family Display** and *Always*. It then starts by itself after a reboot.
 
 **Screen rules** (per device): bright during the daily bright hours, during bus time on weekday mornings, from a set number of minutes before any appointment or reminder with a time until 10 minutes after it, and for a few minutes after a tap. Otherwise dimmed, and darkest at night. A tap on a dimmed screen only wakes it, so you don't press a button by accident. Moving the *Dimmed brightness* slider shows that level for a couple of seconds, then the screen goes back to what the rules say.
 
-**Hidden menu**: tap the top-left corner five times quickly → reload, Android settings, choose home app, close.
+**Hidden menu**: tap the top-left corner five times quickly → reload, change what this screen shows, Android settings, choose home app, close.
 
 **Page updates are automatic**: every deploy to GitHub Pages writes a new `version.txt`. Open displays (the app, Fully Kiosk, a browser tab or a phone) check it every 2 minutes and reload themselves within a few minutes of a deploy, waiting while a dialog is open, *Arrange* is on or someone is typing. No restart needed.
 

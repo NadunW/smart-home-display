@@ -14,7 +14,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:calc(var(--u)*4.4)/1.3 
 button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;min-height:44px}
 button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:calc(var(--u)*3);padding:calc(var(--u)*5 + env(safe-area-inset-top)) calc(var(--u)*5) calc(var(--u)*2 + env(safe-area-inset-bottom))}
-body.night main{opacity:.4}
+/* Dim and asleep are a black sheet over the page. Taps go through it to the document, which wakes the screen. */
+body::after{content:"";position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .3s}
+body.dim::after{opacity:.55}body.sleep::after{opacity:1}
 .top{display:flex;justify-content:space-between;align-items:center}
 #clock{font-size:calc(var(--u)*15);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .top div{text-align:right;color:var(--mute)}#date{display:block;color:var(--ink);font-weight:500}
@@ -36,10 +38,11 @@ body.night main{opacity:.4}
 #pick input{flex:1;height:52px;padding:0 14px;border:1px solid var(--mute);border-radius:12px;background:var(--card)}
 #pick form button{padding:0 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600}
 #found button{display:block;width:100%;text-align:left;padding:14px 4px;border-bottom:1px solid var(--line)}#found small{color:var(--mute)}
+#pick label{display:block;margin-top:28px}#pick select{display:block;width:100%;height:52px;margin-top:6px;padding:0 12px;font:inherit;color:inherit;border:1px solid var(--mute);border-radius:12px;background:var(--card)}
 #close{margin-top:16px;padding:0 4px;color:var(--mute)}
 </style></head><body>
 <main id="view">
-  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town"></button></div></div>
+  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town or sleep time"></button></div></div>
   <div class="now"><i id="icon" aria-hidden="true"></i><b id="temp"></b></div>
   <div class="sub"><em id="word"></em><span id="feel"></span><span id="wind"></span></div>
   <div class="tip" id="tip"><p id="head">Loading the forecast…</p><p id="take"></p></div>
@@ -50,15 +53,34 @@ body.night main{opacity:.4}
   <h1>Which town is this door in?</h1>
   <form id="find"><input id="q" aria-label="Town" placeholder="Town" autocomplete="off" required><button>Search</button></form>
   <div id="found" aria-live="polite"></div>
-  <button id="close" type="button">Cancel</button>
+  <label>Go to sleep after
+    <select id="sleepSel"><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="0">Never, stay dim</option></select>
+  </label>
+  <button id="close" type="button">Done</button>
 </section>
 <script>
 const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
 const hhmm=d=>pad(d.getHours())+':'+pad(d.getMinutes()),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 // place: {name,lat,lon}. data: {at, j}: the last answer from Open-Meteo, kept so a restart or a Wi-Fi drop still shows something.
-let place=read('door.place'),data=read('door.data'),busy=false,awakeUntil=0,build=null,dimmed=null;
+let place=read('door.place'),data=read('door.data'),busy=false,build=null;
 const isApp=!!(window.FamilyDisplay&&window.FamilyDisplay.setBrightness);
+
+// The screen: bright for a minute after a touch, then dim, then asleep (black) once nobody has touched it for a while.
+// Between 22:00 and 06:00 it skips dim. "Asleep" is a black page, not a screen that's off: Android can't wake a screen
+// that's off with one touch. lastTouch survives the reload after a deploy, so an update doesn't light up a sleeping screen.
+const BRIGHT_MS=6e4;let sleepMin=read('door.sleep'),lastTouch=0,mode=null,swallowUntil=0;
+if(typeof sleepMin!=='number')sleepMin=30;
+try{lastTouch=+sessionStorage.getItem('door.touch')||0}catch(e){}
+function touched(){lastTouch=Date.now();try{sessionStorage.setItem('door.touch',lastTouch)}catch(e){}}
+if(!lastTouch)touched();
+function screenMode(d){const idle=Date.now()-lastTouch,h=d.getHours();
+  if(idle<BRIGHT_MS)return'bright';
+  return h>=22||h<6||(sleepMin&&idle>=sleepMin*6e4)?'sleep':'dim'}
+function applyMode(){const m=screenMode(new Date());if(m===mode)return;mode=m;
+  // The app turns the screen's own light down, so there the page only goes black when asleep.
+  document.body.className=m==='sleep'||(m==='dim'&&!isApp)?m:'';
+  if(isApp)window.FamilyDisplay.setBrightness(m==='bright'?-1:m==='dim'?.12:.004)}
 
 // Words and icons as on the family display (js/weather.js).
 const word=c=>c===0?'Clear':c===1?'Mostly clear':c===2?'Partly cloudy':c===3?'Cloudy':c<=48?'Fog':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':c<=86?'Snow showers':'Thunder';
@@ -83,13 +105,10 @@ function takeLine(feel,wind,rain,ice){
   return t.join(', ')+(ice?'. May be slippery':'')}
 
 function render(){
-  const d=new Date(),mins=d.getHours()*60+d.getMinutes();
+  const d=new Date();
   $('#clock').textContent=hhmm(d);$('#date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
   $('#town').textContent=place?place.name:'';
-  // Dimmed 22:00–06:00; a tap makes it bright for a minute.
-  const night=(mins>=1320||mins<360)&&Date.now()>awakeUntil;
-  // The Android app can turn the screen itself down; in a browser the page fades instead.
-  if(isApp){if(night!==dimmed){dimmed=night;window.FamilyDisplay.setBrightness(night?.03:-1)}}else document.body.classList.toggle('night',night);
+  applyMode();
   // Move everything a few pixels each minute so the clock doesn't burn into an OLED screen.
   $('#view').style.transform='translate('+(d.getMinutes()%5-2)+'px,'+(Math.floor(d.getMinutes()/5)%5-2)+'px)';
   if(!place||!data)return;
@@ -123,8 +142,9 @@ async function load(){if(!place||busy)return;busy=true;const p=place;
 // Pick up a new version after a deploy, like the family display does.
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=await r.text();if(build&&v!==build&&$('#pick').hidden)location.reload();else if(!build)build=v}catch(e){}}
 
-function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#q').value='';$('#found').textContent='';$('#q').focus()}
+function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#sleepSel').value=sleepMin;$('#q').value='';$('#found').textContent='';$('#q').focus()}
 $('#town').onclick=openPick;$('#close').onclick=()=>{$('#pick').hidden=true};
+$('#sleepSel').onchange=e=>{sleepMin=+e.target.value;save('door.sleep',sleepMin)};
 $('#find').onsubmit=async e=>{e.preventDefault();const box=$('#found');box.textContent='Searching…';
   try{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=sv&name='+encodeURIComponent($('#q').value.trim())),res=(await r.json()).results||[];
     box.textContent=res.length?'':'No town with that name.';
@@ -133,7 +153,10 @@ $('#find').onsubmit=async e=>{e.preventDefault();const box=$('#found');box.textC
   }catch(err){box.textContent='Search didn’t work. Check the Wi-Fi and try again.'}};
 
 let lock=null;const wake=async()=>{try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}};
-document.addEventListener('click',()=>{awakeUntil=Date.now()+6e4;wake();render()});
+// A tap on a dim or sleeping screen only wakes it; it doesn't press what is under the finger.
+document.addEventListener('pointerdown',()=>{if(mode!=='bright')swallowUntil=Date.now()+700;touched();applyMode();wake()},true);
+document.addEventListener('click',e=>{if(Date.now()<swallowUntil){e.preventDefault();e.stopPropagation()}},true);
+document.addEventListener('keydown',()=>{touched();applyMode()},true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();render();load()}});addEventListener('online',load);
 render();if(place)load();else openPick();wake();checkBuild();
 setInterval(render,5e3);setInterval(load,6e5);setInterval(checkBuild,6e5);

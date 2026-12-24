@@ -55,18 +55,52 @@ test('says so when the forecast is old @phone', async ({ page, display }) => {
   await expect(page.locator('#hours li')).toHaveCount(6);
 });
 
-test('dims at night and brightens on a tap @phone', async ({ page, display }) => {
-  await open(display, { time: new Date('2026-11-18T23:30:00+01:00') });
-  await expect(page.locator('body')).toHaveClass('night');
-  await page.locator('#clock').click();
-  await expect(page.locator('body')).not.toHaveClass('night');
+const body = page => page.locator('body');
+const pass = (page, min) => page.clock.runFor(min * 60_000);
+
+test('bright for a minute, then dim, then asleep; one tap wakes it @phone', async ({ page, display }) => {
+  await open(display);
+  await expect(body(page)).toHaveClass('');
+  await pass(page, 1.2);
+  await expect(body(page)).toHaveClass('dim');
+  await pass(page, 27);
+  await expect(body(page)).toHaveClass('dim');
+  await pass(page, 3);
+  await expect(body(page)).toHaveClass('sleep');
+  await page.locator('#town').click();
+  await expect(body(page)).toHaveClass('');
+  await expect(page.locator('#pick')).toBeHidden();  // that tap only woke the screen
+  await pass(page, 1.2);
+  await expect(body(page)).toHaveClass('dim');
 });
 
-test('in the Android app it turns the screen itself down at night @phone', async ({ page, display }) => {
-  await page.addInitScript(() => { window.levels = []; window.FamilyDisplay = { setBrightness: l => window.levels.push(l) }; });
+test('at night it goes straight to sleep a minute after a tap @phone', async ({ page, display }) => {
   await open(display, { time: new Date('2026-11-18T23:30:00+01:00') });
-  await expect(page.locator('#temp')).not.toHaveText('');
+  await pass(page, 1.2);
+  await expect(body(page)).toHaveClass('sleep');
   await page.locator('#clock').click();
-  expect(await page.evaluate(() => window.levels)).toEqual([0.03, -1]);
-  await expect(page.locator('body')).not.toHaveClass('night');
+  await expect(body(page)).toHaveClass('');
+});
+
+test('the sleep time can be changed, and Never keeps it dim @phone', async ({ page, display }) => {
+  await open(display);
+  await page.locator('#town').click();
+  await expect(page.getByLabel('Go to sleep after')).toHaveValue('30');
+  await page.getByLabel('Go to sleep after').selectOption('Never, stay dim');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await pass(page, 200);
+  await expect(body(page)).toHaveClass('dim');
+  await page.reload();
+  await expect(body(page)).toHaveClass('dim');  // a reload doesn't light the screen up
+});
+
+test('in the Android app it turns the screen itself down @phone', async ({ page, display }) => {
+  await page.addInitScript(() => { window.levels = []; window.FamilyDisplay = { setBrightness: l => window.levels.push(l) }; });
+  await open(display);
+  await pass(page, 1.2);
+  await expect(body(page)).toHaveClass('');  // the screen is dimmed, not the page
+  await pass(page, 31);
+  await expect(body(page)).toHaveClass('sleep');
+  await page.locator('#clock').click();
+  expect(await page.evaluate(() => window.levels)).toEqual([-1, 0.12, 0.004, -1]);
 });

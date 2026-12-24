@@ -102,7 +102,8 @@ A phone mounted upright by the front door, showing the weather now, the next 6 h
 - **Android**: install the wall app (see *Android wall app*) and choose *Door weather* on the first start.
 - **iPhone, or without the app**: open the display's address followed by `door.html`, add it to the home screen, and tap once so the screen stays awake.
 - Pick your town. No account needed; tap the town's name to change it. Keep the charger in.
-- It refreshes every 10 minutes, turns dark after sunset, and dims from 22:00 to 06:00 (a tap brightens it for a minute).
+- It refreshes every 10 minutes and turns dark after sunset.
+- **Screen**: dim all day; a touch makes it bright for a minute. After 30 minutes without a touch it sleeps (a black page; the screen itself stays on, so one touch can wake it). From 22:00 to 06:00 it sleeps a minute after the last touch. Tap the town's name to change the sleep time (10 min to 3 hours, or never).
 
 ### 6. Google Calendar (optional, about 15 minutes)
 1. Go to **console.cloud.google.com**, create a project (e.g. *Family display*) and, under **APIs & Services → Library**, enable the **Google Calendar API**.

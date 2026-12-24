@@ -5,6 +5,11 @@ footer (see *Version number* in the README). Changes that don't touch the page
 (Android app, server, workflows) are listed under the version that was current
 when they were merged.
 
+## 1.0.20 — 2026-12-24
+
+### Display
+- The door display now stays dim all day. Touch it and it's bright for a minute, then dim again. After 30 minutes without a touch it goes to sleep (black), and one touch wakes it; from 22:00 to 06:00 it sleeps a minute after the last touch. Tap the town's name to choose another sleep time, or *Never* (#39).
+
 ## 1.0.19 — 2026-12-24
 
 ### Display

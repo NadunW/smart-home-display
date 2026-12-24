@@ -5,6 +5,14 @@ footer (see *Version number* in the README). Changes that don't touch the page
 (Android app, server, workflows) are listed under the version that was current
 when they were merged.
 
+## 1.0.19 — 2026-12-24
+
+### Display
+- New *door display* for a phone mounted upright by the front door: the weather now, the next 6 hours, when rain or snow starts and what to take with you. Open `door.html` after the display's address and pick your town; no sign-in needed (#38).
+
+### Android app
+- The first time the app starts it asks what the screen should show: the *Family display* or the *Door weather*. Tablets that already have the app keep the family display. To change it later, tap the top-left corner five times and choose *Change what this screen shows* (#38).
+
 ## 1.0.18 — 2026-11-26
 
 ### Display

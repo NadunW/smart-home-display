@@ -3,6 +3,10 @@ package se.familydisplay.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -27,7 +31,8 @@ import android.webkit.WebViewClient;
 import android.window.OnBackInvokedDispatcher;
 
 /**
- * Full-screen wall display. Shows the family page, keeps the screen on, and
+ * Full-screen wall display. Shows the family page or the door page (weather, for an
+ * upright phone by the front door), chosen on the first start; keeps the screen on, and
  * lets the page set the screen brightness (dim / wake rules live in the page,
  * where the family's appointments are).
  *
@@ -39,15 +44,21 @@ public class MainActivity extends Activity {
     private static final int CORNER_DP = 80;
     private static final int CORNER_TAPS = 5;
 
+    private static final String PREFS = "display";
+    private static final String KEY_PAGE = "page";
+    private static final String FAMILY = "family";
+    private static final String DOOR = "door";
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private WebView web;
     private boolean offline = false;
+    private boolean clearHistory = false;
     private int cornerTaps = 0;
     private long cornerFirstTap = 0;
 
     private final Runnable retry = () -> {
         offline = false;
-        web.loadUrl(BuildConfig.START_URL);
+        web.loadUrl(startUrl());
     };
 
     @Override
@@ -75,14 +86,70 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new Client());
 
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(BuildConfig.START_URL);
+        if (page() == null && isUpdate()) savePage(FAMILY);
+        applyOrientation();
+        if (page() == null) choosePage(true);
+        else if (state == null || web.restoreState(state) == null) web.loadUrl(startUrl());
 
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
         hideSystemBars();
+    }
+
+    // ---------- which page this device shows ----------
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
+    }
+
+    /** FAMILY, DOOR, or null when nobody has chosen yet. */
+    private String page() {
+        return prefs().getString(KEY_PAGE, null);
+    }
+
+    private void savePage(String page) {
+        prefs().edit().putString(KEY_PAGE, page).apply();
+    }
+
+    private String startUrl() {
+        return BuildConfig.START_URL + (DOOR.equals(page()) ? "door.html" : "");
+    }
+
+    /** True on a device that had the app before there was a choice: it keeps the family page without being asked. */
+    private boolean isUpdate() {
+        try {
+            PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return p.lastUpdateTime != p.firstInstallTime;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** The door page stays upright (either way up, so the cable can come from above); the family page follows the device. */
+    private void applyOrientation() {
+        setRequestedOrientation(DOOR.equals(page())
+                ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    private void choosePage(boolean first) {
+        String[] items = {"Family display (tablet on the wall)", "Door weather (phone by the front door)"};
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("What should this screen show?")
+                .setCancelable(!first)
+                .setItems(items, (d, which) -> {
+                    savePage(which == 1 ? DOOR : FAMILY);
+                    ui.removeCallbacks(retry);
+                    offline = false;
+                    clearHistory = true;  // so Back doesn't return to the other page
+                    applyBrightness(-1);
+                    applyOrientation();
+                    web.loadUrl(startUrl());
+                });
+        if (!first) b.setNegativeButton("Cancel", null);
+        b.show();
     }
 
     // ---------- page <-> app ----------
@@ -125,6 +192,13 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
             return true;
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            if (!clearHistory || !startUrl().equals(url)) return;
+            clearHistory = false;
+            view.clearHistory();
         }
 
         @Override
@@ -191,17 +265,19 @@ public class MainActivity extends Activity {
     }
 
     private void showMenu() {
-        String[] items = {"Reload page", "Open Android settings", "Choose home screen app", "Close app"};
+        String[] items = {"Reload page", "Change what this screen shows", "Open Android settings", "Choose home screen app", "Close app"};
         new AlertDialog.Builder(this)
                 .setTitle("Family Display " + BuildConfig.VERSION_NAME)
                 .setItems(items, (d, which) -> {
                     if (which == 0) {
                         ui.removeCallbacks(retry);
                         offline = false;
-                        web.loadUrl(BuildConfig.START_URL);
+                        web.loadUrl(startUrl());
                     } else if (which == 1) {
-                        startActivity(new Intent(Settings.ACTION_SETTINGS));
+                        choosePage(false);
                     } else if (which == 2) {
+                        startActivity(new Intent(Settings.ACTION_SETTINGS));
+                    } else if (which == 3) {
                         startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
                     } else {
                         finishAndRemoveTask();

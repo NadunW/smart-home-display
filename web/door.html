@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!-- Door display: the weather now and for the next 6 hours, for a phone mounted upright by the front door.
+     Stands alone (no sign-in, no Supabase, none of js/), so an old phone can run it. The town is saved per device. -->
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121116"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>Door weather</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Plain variables instead of light-dark(): older phone browsers don't know it. --u is 1% of the smaller fit, so everything scales with the phone. */
+:root{color-scheme:dark;--bg:#121116;--card:#1d1c23;--ink:#f2f1f5;--mute:#a9a7b4;--line:#2c2b34;--acc:#ff5a36;--rain:#6db3ff;--u:min(1vw,.5vh)}
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--card:#f1f1f3;--ink:#15141a;--mute:#5f5d69;--line:#dcdbe1;--rain:#1465bd}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:calc(var(--u)*4.4)/1.3 Outfit,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:calc(var(--u)*3);padding:calc(var(--u)*5 + env(safe-area-inset-top)) calc(var(--u)*5) calc(var(--u)*2 + env(safe-area-inset-bottom))}
+body.night main{opacity:.4}
+.top{display:flex;justify-content:space-between;align-items:center}
+#clock{font-size:calc(var(--u)*15);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.top div{text-align:right;color:var(--mute)}#date{display:block;color:var(--ink);font-weight:500}
+#town{padding:0;min-height:36px;color:var(--mute)}
+.now{display:flex;align-items:center;justify-content:space-between}
+.now i{font-style:normal;font-size:calc(var(--u)*27);line-height:1}
+.now b{font-size:calc(var(--u)*37);font-weight:600;line-height:.95;letter-spacing:-.04em}
+.sub{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 calc(var(--u)*3);font-size:calc(var(--u)*5.2);color:var(--mute)}.sub em{font-style:normal;font-weight:600;color:var(--ink)}
+.tip{background:var(--card);border-radius:calc(var(--u)*4);padding:calc(var(--u)*3.5) calc(var(--u)*4)}
+.tip p{margin:0}.tip #head{font-size:calc(var(--u)*6.6);font-weight:600;line-height:1.15}.tip.wet #head{color:var(--rain)}
+.tip #take{margin-top:calc(var(--u)*1.2);font-size:calc(var(--u)*5)}
+#hours{flex:1;display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+#hours li{flex:1;display:grid;grid-template-columns:1.1fr .9fr 1fr 1.5fr;align-items:center;border-top:1px solid var(--line);font-size:calc(var(--u)*6.4);font-variant-numeric:tabular-nums}
+#hours li:first-child{border-top:0}#hours span:first-child{color:var(--mute)}#hours i{font-style:normal;font-size:1.25em;line-height:1}
+#hours b{font-weight:600;text-align:right}#hours .p{text-align:right;color:var(--rain);font-weight:500}
+#foot{margin:0;text-align:center;font-size:max(12px,calc(var(--u)*3.2));color:var(--mute)}#foot.old{color:var(--acc);font-weight:600}
+#pick{position:fixed;inset:0;background:var(--bg);padding:max(24px,env(safe-area-inset-top)) 24px;overflow:auto;font-size:18px}
+#pick h1{font-size:30px;line-height:1.1;margin:24px 0 16px}#pick form{display:flex;gap:8px}
+#pick input{flex:1;height:52px;padding:0 14px;border:1px solid var(--mute);border-radius:12px;background:var(--card)}
+#pick form button{padding:0 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600}
+#found button{display:block;width:100%;text-align:left;padding:14px 4px;border-bottom:1px solid var(--line)}#found small{color:var(--mute)}
+#close{margin-top:16px;padding:0 4px;color:var(--mute)}
+</style></head><body>
+<main id="view">
+  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town"></button></div></div>
+  <div class="now"><i id="icon" aria-hidden="true"></i><b id="temp"></b></div>
+  <div class="sub"><em id="word"></em><span id="feel"></span><span id="wind"></span></div>
+  <div class="tip" id="tip"><p id="head">Loading the forecast…</p><p id="take"></p></div>
+  <ul id="hours" aria-label="Next hours"></ul>
+  <p id="foot"></p>
+</main>
+<section id="pick" hidden>
+  <h1>Which town is this door in?</h1>
+  <form id="find"><input id="q" aria-label="Town" placeholder="Town" autocomplete="off" required><button>Search</button></form>
+  <div id="found" aria-live="polite"></div>
+  <button id="close" type="button">Cancel</button>
+</section>
+<script>
+const $=s=>document.querySelector(s),pad=n=>String(n).padStart(2,'0');
+const hhmm=d=>pad(d.getHours())+':'+pad(d.getMinutes()),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+// place: {name,lat,lon}. data: {at, j}: the last answer from Open-Meteo, kept so a restart or a Wi-Fi drop still shows something.
+let place=read('door.place'),data=read('door.data'),busy=false,awakeUntil=0,build=null,dimmed=null;
+const isApp=!!(window.FamilyDisplay&&window.FamilyDisplay.setBrightness);
+
+// Words and icons as on the family display (js/weather.js).
+const word=c=>c===0?'Clear':c===1?'Mostly clear':c===2?'Partly cloudy':c===3?'Cloudy':c<=48?'Fog':c<=57?'Drizzle':c<=67?'Rain':c<=77?'Snow':c<=82?'Showers':c<=86?'Snow showers':'Thunder';
+const icon=(c,day)=>c<=1?(day?'☀️':'🌙'):c===2?(day?'⛅':'☁️'):c===3?'☁️':c<=48?'🌫️':c<=57?'🌦️':c<=67?'🌧️':c<=77?'🌨️':c<=82?(day?'🌦️':'🌧️'):c<=86?'🌨️':'⛈️';
+const isSnow=c=>(c>=71&&c<=77)||c===85||c===86,isIce=c=>[56,57,66,67].includes(c);
+const deg=t=>(Math.round(t)||0)+'°';   // "|| 0" turns -0 into 0
+
+// The line you read on the way out. The next 2 hours come from the 15-minute forecast (each step is labelled
+// with its end), later hours from the hourly one, where each value is for the hour before its label.
+function rainLine(d,mins,hours){
+  const m=mins.filter(q=>new Date(q.time)>d).slice(0,8),wet=q=>q.p>=.05,from=q=>hhmm(new Date(new Date(q.time)-9e5));
+  const f=m.findIndex(wet);
+  if(f>=0){const noun=m.filter(wet).every(q=>q.snow>0)?'Snow':'Rain',s=m.findIndex((q,i)=>i>f&&!wet(q));
+    if(f===0)return{wet:true,snow:noun==='Snow',text:noun+(s<0?' for the next 2 hours':' now, stopping around '+from(m[s]))};
+    return{wet:true,snow:noun==='Snow',text:noun+' from around '+from(m[f])}}
+  const later=hours.filter(h=>!m.length||new Date(h.time)-d>72e5).find(h=>h.p>=50&&h.mm>=.1);
+  if(later)return{wet:true,snow:isSnow(later.code),text:(isSnow(later.code)?'Snow':'Rain')+' likely by '+later.time.slice(11)};
+  return{wet:false,snow:false,text:'Dry for the next '+hours.length+' hours'}}
+function takeLine(feel,wind,rain,ice){
+  const t=feel<-10?['Thick winter coat','warm hat','mittens','scarf']:feel<0?['Winter coat','hat','gloves']:feel<7?['Warm jacket','thin gloves']:feel<14?['Light jacket']:feel<20?['Sweater']:['No jacket needed'];
+  if(rain.wet)t.push(rain.snow?'winter boots':wind>=10?'rain jacket (too windy for an umbrella)':'umbrella');
+  return t.join(', ')+(ice?'. May be slippery':'')}
+
+function render(){
+  const d=new Date(),mins=d.getHours()*60+d.getMinutes();
+  $('#clock').textContent=hhmm(d);$('#date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+  $('#town').textContent=place?place.name:'';
+  // Dimmed 22:00–06:00; a tap makes it bright for a minute.
+  const night=(mins>=1320||mins<360)&&Date.now()>awakeUntil;
+  // The Android app can turn the screen itself down; in a browser the page fades instead.
+  if(isApp){if(night!==dimmed){dimmed=night;window.FamilyDisplay.setBrightness(night?.03:-1)}}else document.body.classList.toggle('night',night);
+  // Move everything a few pixels each minute so the clock doesn't burn into an OLED screen.
+  $('#view').style.transform='translate('+(d.getMinutes()%5-2)+'px,'+(Math.floor(d.getMinutes()/5)%5-2)+'px)';
+  if(!place||!data)return;
+  const j=data.j,H=j.hourly,M=j.minutely_15||{time:[]},key=ymd(d)+'T'+pad(d.getHours())+':00';
+  const all=H.time.map((time,i)=>({time,t:H.temperature_2m[i],feel:H.apparent_temperature[i],code:H.weather_code[i],p:H.precipitation_probability[i]||0,mm:H.precipitation[i]||0,wind:H.wind_speed_10m[i],day:!!H.is_day[i]}));
+  const i=all.findIndex(h=>h.time===key),next=i<0?[]:all.slice(i+1,i+7),old=Date.now()-data.at>36e5;
+  const day=(j.daily.time||[]).indexOf(ymd(d));
+  if(day>=0){const s=ymd(d)+'T'+hhmm(d),light=s>=j.daily.sunrise[day]&&s<j.daily.sunset[day];
+    document.documentElement.dataset.theme=light?'light':'dark';$('meta[name=theme-color]').content=light?'#ffffff':'#121116'}
+  const foot=$('#foot');foot.className=old?'old':'';
+  foot.textContent=(old?'No connection. Forecast from ':'Updated ')+(ymd(new Date(data.at))===ymd(d)?'':new Date(data.at).toLocaleDateString('en-GB',{weekday:'short'})+' ')+hhmm(new Date(data.at));
+  if(!next.length){for(const s of['#icon','#temp','#word','#feel','#wind','#take','#hours'])$(s).textContent='';$('#tip').className='tip';$('#head').textContent='No fresh forecast. Check the Wi-Fi.';return}
+  // "Now" comes with the forecast; once it is over an hour old, the hourly value for this hour is closer.
+  const c=j.current,n=old?all[i]:{t:c.temperature_2m,feel:c.apparent_temperature,code:c.weather_code,wind:c.wind_speed_10m,day:!!c.is_day};
+  $('#icon').textContent=icon(n.code,n.day);$('#temp').textContent=deg(n.t);$('#word').textContent=word(n.code);
+  $('#feel').textContent='Feels '+deg(n.feel);$('#wind').textContent='Wind '+Math.round(n.wind)+' m/s';
+  const span=[n,...next],rain=rainLine(d,M.time.map((time,k)=>({time,p:M.precipitation[k]||0,snow:M.snowfall[k]||0})),next);
+  $('#head').textContent=rain.text;$('#tip').className='tip'+(rain.wet?' wet':'');
+  $('#take').textContent=takeLine(Math.min(...span.map(h=>h.feel)),Math.max(...span.map(h=>h.wind)),rain,span.some(h=>isIce(h.code))||(rain.wet&&Math.min(...span.map(h=>h.t))<=0));
+  $('#hours').innerHTML=next.map(h=>`<li><span>${h.time.slice(11,16)}</span><i role="img" aria-label="${word(h.code)}">${icon(h.code,h.day)}</i><b>${deg(h.t)}</b><span class="p">${h.p>=20?h.p+'%':''}</span></li>`).join('')}
+
+async function load(){if(!place||busy)return;busy=true;const p=place;
+  try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day`
+      +'&hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,precipitation,wind_speed_10m,is_day&daily=sunrise,sunset'
+      +'&minutely_15=precipitation,snowfall&past_minutely_15=1&forecast_minutely_15=10&wind_speed_unit=ms&timezone=auto&forecast_days=2');
+    if(r.ok){const j=await r.json();if(p===place){data={at:Date.now(),j};save('door.data',data)}}}catch(e){}
+  busy=false;if(p!==place)return load();
+  if(!data)$('#head').textContent='Can’t reach the forecast. Trying again soon.';
+  render()}
+
+// Pick up a new version after a deploy, like the family display does.
+async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=await r.text();if(build&&v!==build&&$('#pick').hidden)location.reload();else if(!build)build=v}catch(e){}}
+
+function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#q').value='';$('#found').textContent='';$('#q').focus()}
+$('#town').onclick=openPick;$('#close').onclick=()=>{$('#pick').hidden=true};
+$('#find').onsubmit=async e=>{e.preventDefault();const box=$('#found');box.textContent='Searching…';
+  try{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=sv&name='+encodeURIComponent($('#q').value.trim())),res=(await r.json()).results||[];
+    box.textContent=res.length?'':'No town with that name.';
+    for(const t of res){const b=document.createElement('button'),s=document.createElement('small');b.type='button';b.textContent=t.name+' ';s.textContent=[t.admin1,t.country].filter(Boolean).join(', ');b.append(s);
+      b.onclick=()=>{place={name:t.name,lat:t.latitude,lon:t.longitude};data=null;save('door.place',place);save('door.data',null);$('#pick').hidden=true;$('#head').textContent='Loading the forecast…';render();load()};box.append(b)}
+  }catch(err){box.textContent='Search didn’t work. Check the Wi-Fi and try again.'}};
+
+let lock=null;const wake=async()=>{try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}};
+document.addEventListener('click',()=>{awakeUntil=Date.now()+6e4;wake();render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();render();load()}});addEventListener('online',load);
+render();if(place)load();else openPick();wake();checkBuild();
+setInterval(render,5e3);setInterval(load,6e5);setInterval(checkBuild,6e5);
+// After a failed load, try again every minute instead of waiting for the next 10-minute refresh.
+setInterval(()=>{if(!data||Date.now()-data.at>66e4)load()},6e4);
+</script></body></html>

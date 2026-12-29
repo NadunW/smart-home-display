@@ -104,3 +104,19 @@ test('in the Android app it turns the screen itself down @phone', async ({ page,
   await page.locator('#clock').click();
   expect(await page.evaluate(() => window.levels)).toEqual([-1, 0.12, 0.004, -1]);
 });
+
+test('the theme can be chosen and is remembered @phone', async ({ page, display }) => {
+  await open(display, { time: new Date('2026-11-18T11:00:00+01:00') });
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+  await page.locator('#town').click();
+  await page.getByRole('combobox', { name: /^Theme/ }).selectOption('Always dark');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('#temp')).toHaveText('4°');
+  await expect(html).toHaveAttribute('data-theme', 'dark');
+  await page.locator('#town').click();
+  await expect(page.getByRole('combobox', { name: /^Theme/ })).toHaveValue('dark');
+  await page.getByRole('combobox', { name: /^Theme/ }).selectOption('Automatic: dark after sunset');
+  await expect(html).toHaveAttribute('data-theme', 'light');
+});

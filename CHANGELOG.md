@@ -5,6 +5,11 @@ footer (see *Version number* in the README). Changes that don't touch the page
 (Android app, server, workflows) are listed under the version that was current
 when they were merged.
 
+## 1.0.21 — 2026-12-29
+
+### Display
+- The door display has a theme choice: *Automatic* (dark after sunset, as before), *Always light* or *Always dark*. Tap the town's name to find it (#40).
+
 ## 1.0.20 — 2026-12-24
 
 ### Display

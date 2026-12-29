@@ -8,7 +8,7 @@ when they were merged.
 ## 1.0.22 — 2026-12-29
 
 ### Display
-- The door display has a settings button (the gear at the top right) for the town, theme and sleep time (#41).
+- The door display has a settings button (the gear at the bottom right) for the town, theme and sleep time (#41).
 
 ## 1.0.21 — 2026-12-29
 

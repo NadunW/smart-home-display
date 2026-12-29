@@ -19,8 +19,9 @@ body::after{content:"";position:fixed;inset:0;background:#000;opacity:0;pointer-
 body.dim::after{opacity:.55}body.sleep::after{opacity:1}
 .top{display:flex;justify-content:space-between;align-items:center}
 #clock{font-size:calc(var(--u)*15);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.top div{margin-left:auto;text-align:right;color:var(--mute)}#date{display:block;white-space:nowrap;color:var(--ink);font-weight:500}
-#gear{flex:none;width:44px;height:44px;margin:0 -8px 0 calc(var(--u)*2);padding:8px;color:var(--mute)}#gear svg{display:block;width:28px;height:28px}
+.top div{text-align:right;color:var(--mute)}#date{display:block;white-space:nowrap;color:var(--ink);font-weight:500}
+.bottom{position:relative;display:flex;align-items:center;justify-content:center;height:44px}
+#gear{position:absolute;right:-8px;top:0;width:44px;height:44px;padding:8px;color:var(--mute)}#gear svg{display:block;width:28px;height:28px}
 #town{padding:0;min-height:36px;color:var(--mute)}
 .now{display:flex;align-items:center;justify-content:space-between}
 .now i{font-style:normal;font-size:calc(var(--u)*27);line-height:1}
@@ -43,13 +44,12 @@ body.dim::after{opacity:.55}body.sleep::after{opacity:1}
 #close{display:block;width:100%;height:52px;margin-top:32px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600}
 </style></head><body>
 <main id="view">
-  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town"></button></div>
-    <button id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.2"/></svg></button></div>
+  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town"></button></div></div>
   <div class="now"><i id="icon" aria-hidden="true"></i><b id="temp"></b></div>
   <div class="sub"><em id="word"></em><span id="feel"></span><span id="wind"></span></div>
   <div class="tip" id="tip"><p id="head">Loading the forecast…</p><p id="take"></p></div>
   <ul id="hours" aria-label="Next hours"></ul>
-  <p id="foot"></p>
+  <div class="bottom"><p id="foot"></p><button id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.2"/></svg></button></div>
 </main>
 <section id="pick" hidden>
   <h1 id="pickHead"></h1>
@@ -119,7 +119,7 @@ function applyTheme(d){let t=theme;
 
 function render(){
   const d=new Date();
-  $('#clock').textContent=hhmm(d);$('#date').textContent=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+  $('#clock').textContent=hhmm(d);$('#date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
   $('#town').textContent=place?place.name:'';
   applyMode();applyTheme(d);
   // Move everything a few pixels each minute so the clock doesn't burn into an OLED screen.

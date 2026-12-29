@@ -120,3 +120,13 @@ test('the theme can be chosen and is remembered @phone', async ({ page, display 
   await page.getByRole('combobox', { name: /^Theme/ }).selectOption('Automatic: dark after sunset');
   await expect(html).toHaveAttribute('data-theme', 'light');
 });
+
+test('the gear opens the settings @phone', async ({ page, display }) => {
+  await open(display);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(page.locator('#townNow')).toHaveText('Town: Göteborg');
+  await expect(page.getByRole('combobox', { name: /^Theme/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('#pick')).toBeHidden();
+});

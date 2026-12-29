@@ -42,7 +42,7 @@ body.dim::after{opacity:.55}body.sleep::after{opacity:1}
 #close{margin-top:16px;padding:0 4px;color:var(--mute)}
 </style></head><body>
 <main id="view">
-  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town or sleep time"></button></div></div>
+  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town, theme or sleep time"></button></div></div>
   <div class="now"><i id="icon" aria-hidden="true"></i><b id="temp"></b></div>
   <div class="sub"><em id="word"></em><span id="feel"></span><span id="wind"></span></div>
   <div class="tip" id="tip"><p id="head">Loading the forecast…</p><p id="take"></p></div>
@@ -53,6 +53,9 @@ body.dim::after{opacity:.55}body.sleep::after{opacity:1}
   <h1>Which town is this door in?</h1>
   <form id="find"><input id="q" aria-label="Town" placeholder="Town" autocomplete="off" required><button>Search</button></form>
   <div id="found" aria-live="polite"></div>
+  <label>Theme
+    <select id="themeSel"><option value="sun">Automatic: dark after sunset</option><option value="light">Always light</option><option value="dark">Always dark</option></select>
+  </label>
   <label>Go to sleep after
     <select id="sleepSel"><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="0">Never, stay dim</option></select>
   </label>
@@ -104,20 +107,24 @@ function takeLine(feel,wind,rain,ice){
   if(rain.wet)t.push(rain.snow?'winter boots':wind>=10?'rain jacket (too windy for an umbrella)':'umbrella');
   return t.join(', ')+(ice?'. May be slippery':'')}
 
+// Theme, saved per device: 'sun' (light between sunrise and sunset in this town, else dark), 'light' or 'dark'.
+let theme=read('door.theme');if(theme!=='light'&&theme!=='dark')theme='sun';
+function applyTheme(d){let t=theme;
+  if(t==='sun'){const y=data&&data.j.daily,i=y?(y.time||[]).indexOf(ymd(d)):-1;if(i<0)return;
+    const s=ymd(d)+'T'+hhmm(d);t=s>=y.sunrise[i]&&s<y.sunset[i]?'light':'dark'}
+  document.documentElement.dataset.theme=t;$('meta[name=theme-color]').content=t==='light'?'#ffffff':'#121116'}
+
 function render(){
   const d=new Date();
   $('#clock').textContent=hhmm(d);$('#date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
   $('#town').textContent=place?place.name:'';
-  applyMode();
+  applyMode();applyTheme(d);
   // Move everything a few pixels each minute so the clock doesn't burn into an OLED screen.
   $('#view').style.transform='translate('+(d.getMinutes()%5-2)+'px,'+(Math.floor(d.getMinutes()/5)%5-2)+'px)';
   if(!place||!data)return;
   const j=data.j,H=j.hourly,M=j.minutely_15||{time:[]},key=ymd(d)+'T'+pad(d.getHours())+':00';
   const all=H.time.map((time,i)=>({time,t:H.temperature_2m[i],feel:H.apparent_temperature[i],code:H.weather_code[i],p:H.precipitation_probability[i]||0,mm:H.precipitation[i]||0,wind:H.wind_speed_10m[i],day:!!H.is_day[i]}));
   const i=all.findIndex(h=>h.time===key),next=i<0?[]:all.slice(i+1,i+7),old=Date.now()-data.at>36e5;
-  const day=(j.daily.time||[]).indexOf(ymd(d));
-  if(day>=0){const s=ymd(d)+'T'+hhmm(d),light=s>=j.daily.sunrise[day]&&s<j.daily.sunset[day];
-    document.documentElement.dataset.theme=light?'light':'dark';$('meta[name=theme-color]').content=light?'#ffffff':'#121116'}
   const foot=$('#foot');foot.className=old?'old':'';
   foot.textContent=(old?'No connection. Forecast from ':'Updated ')+(ymd(new Date(data.at))===ymd(d)?'':new Date(data.at).toLocaleDateString('en-GB',{weekday:'short'})+' ')+hhmm(new Date(data.at));
   if(!next.length){for(const s of['#icon','#temp','#word','#feel','#wind','#take','#hours'])$(s).textContent='';$('#tip').className='tip';$('#head').textContent='No fresh forecast. Check the Wi-Fi.';return}
@@ -142,8 +149,10 @@ async function load(){if(!place||busy)return;busy=true;const p=place;
 // Pick up a new version after a deploy, like the family display does.
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=await r.text();if(build&&v!==build&&$('#pick').hidden)location.reload();else if(!build)build=v}catch(e){}}
 
-function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#sleepSel').value=sleepMin;$('#q').value='';$('#found').textContent='';$('#q').focus()}
+function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#sleepSel').value=sleepMin;$('#themeSel').value=theme;$('#q').value='';$('#found').textContent='';
+  if(!place)$('#q').focus()}  // later on, the keyboard would cover the other settings
 $('#town').onclick=openPick;$('#close').onclick=()=>{$('#pick').hidden=true};
+$('#themeSel').onchange=e=>{theme=e.target.value;save('door.theme',theme);applyTheme(new Date())};
 $('#sleepSel').onchange=e=>{sleepMin=+e.target.value;save('door.sleep',sleepMin)};
 $('#find').onsubmit=async e=>{e.preventDefault();const box=$('#found');box.textContent='Searching…';
   try{const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=sv&name='+encodeURIComponent($('#q').value.trim())),res=(await r.json()).results||[];

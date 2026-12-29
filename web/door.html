@@ -19,7 +19,9 @@ body::after{content:"";position:fixed;inset:0;background:#000;opacity:0;pointer-
 body.dim::after{opacity:.55}body.sleep::after{opacity:1}
 .top{display:flex;justify-content:space-between;align-items:center}
 #clock{font-size:calc(var(--u)*15);font-weight:600;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.top div{text-align:right;color:var(--mute)}#date{display:block;color:var(--ink);font-weight:500}
+.top div{text-align:right;color:var(--mute)}#date{display:block;white-space:nowrap;color:var(--ink);font-weight:500}
+.bottom{position:relative;display:flex;align-items:center;justify-content:center;height:44px}
+#gear{position:absolute;right:-8px;top:0;width:44px;height:44px;padding:8px;color:var(--mute)}#gear svg{display:block;width:28px;height:28px}
 #town{padding:0;min-height:36px;color:var(--mute)}
 .now{display:flex;align-items:center;justify-content:space-between}
 .now i{font-style:normal;font-size:calc(var(--u)*27);line-height:1}
@@ -34,23 +36,24 @@ body.dim::after{opacity:.55}body.sleep::after{opacity:1}
 #hours b{font-weight:600;text-align:right}#hours .p{text-align:right;color:var(--rain);font-weight:500}
 #foot{margin:0;text-align:center;font-size:max(12px,calc(var(--u)*3.2));color:var(--mute)}#foot.old{color:var(--acc);font-weight:600}
 #pick{position:fixed;inset:0;background:var(--bg);padding:max(24px,env(safe-area-inset-top)) 24px;overflow:auto;font-size:18px}
-#pick h1{font-size:30px;line-height:1.1;margin:24px 0 16px}#pick form{display:flex;gap:8px}
+#pick h1{font-size:30px;line-height:1.1;margin:24px 0 16px}#townNow{margin:0 0 6px}#pick form{display:flex;gap:8px}
 #pick input{flex:1;height:52px;padding:0 14px;border:1px solid var(--mute);border-radius:12px;background:var(--card)}
 #pick form button{padding:0 18px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600}
 #found button{display:block;width:100%;text-align:left;padding:14px 4px;border-bottom:1px solid var(--line)}#found small{color:var(--mute)}
 #pick label{display:block;margin-top:28px}#pick select{display:block;width:100%;height:52px;margin-top:6px;padding:0 12px;font:inherit;color:inherit;border:1px solid var(--mute);border-radius:12px;background:var(--card)}
-#close{margin-top:16px;padding:0 4px;color:var(--mute)}
+#close{display:block;width:100%;height:52px;margin-top:32px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600}
 </style></head><body>
 <main id="view">
-  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town, theme or sleep time"></button></div></div>
+  <div class="top"><span id="clock"></span><div><span id="date"></span><button id="town" type="button" aria-label="Change town"></button></div></div>
   <div class="now"><i id="icon" aria-hidden="true"></i><b id="temp"></b></div>
   <div class="sub"><em id="word"></em><span id="feel"></span><span id="wind"></span></div>
   <div class="tip" id="tip"><p id="head">Loading the forecast…</p><p id="take"></p></div>
   <ul id="hours" aria-label="Next hours"></ul>
-  <p id="foot"></p>
+  <div class="bottom"><p id="foot"></p><button id="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/><circle cx="12" cy="12" r="6.2"/></svg></button></div>
 </main>
 <section id="pick" hidden>
-  <h1>Which town is this door in?</h1>
+  <h1 id="pickHead"></h1>
+  <p id="townNow"></p>
   <form id="find"><input id="q" aria-label="Town" placeholder="Town" autocomplete="off" required><button>Search</button></form>
   <div id="found" aria-live="polite"></div>
   <label>Theme
@@ -149,9 +152,9 @@ async function load(){if(!place||busy)return;busy=true;const p=place;
 // Pick up a new version after a deploy, like the family display does.
 async function checkBuild(){try{const r=await fetch('version.txt?'+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=await r.text();if(build&&v!==build&&$('#pick').hidden)location.reload();else if(!build)build=v}catch(e){}}
 
-function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#sleepSel').value=sleepMin;$('#themeSel').value=theme;$('#q').value='';$('#found').textContent='';
+function openPick(){$('#pick').hidden=false;$('#close').hidden=!place;$('#pickHead').textContent=place?'Settings':'Which town is this door in?';$('#townNow').textContent=place?'Town: '+place.name:'';$('#q').placeholder=place?'Change town':'Town';$('#sleepSel').value=sleepMin;$('#themeSel').value=theme;$('#q').value='';$('#found').textContent='';
   if(!place)$('#q').focus()}  // later on, the keyboard would cover the other settings
-$('#town').onclick=openPick;$('#close').onclick=()=>{$('#pick').hidden=true};
+$('#town').onclick=$('#gear').onclick=openPick;$('#close').onclick=()=>{$('#pick').hidden=true};
 $('#themeSel').onchange=e=>{theme=e.target.value;save('door.theme',theme);applyTheme(new Date())};
 $('#sleepSel').onchange=e=>{sleepMin=+e.target.value;save('door.sleep',sleepMin)};
 $('#find').onsubmit=async e=>{e.preventDefault();const box=$('#found');box.textContent='Searching…';
